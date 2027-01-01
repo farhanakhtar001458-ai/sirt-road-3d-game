@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SIRT Road 3D Game · Ayodhya Bypass, Bhopal</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b91c1c'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' font-family='sans-serif' font-weight='bold' fill='%23fff'%3ES%3C/text%3E%3C/svg%3E" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a242c;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Devanagari", sans-serif;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    #game-canvas:active { cursor: grabbing; }
+
+    .hud-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    /* ---------- Character Selection Start Screen ---------- */
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 16px 26px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.56) 0%, rgba(15, 23, 42, 0.14) 42%, rgba(15, 23, 42, 0.72) 100%);
+      transition: opacity 260ms ease, visibility 260ms ease;
+    }
+    #start-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .start-header {
+      text-align: center;
+      max-width: 520px;
+      padding: 12px 20px;
+      border-radius: 18px;
+    }
+    .start-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #fde047;
+      background: rgba(185, 28, 28, 0.85);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .start-title {
+      font-size: clamp(20px, 4vw, 28px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0;
+      color: #f8fafc;
+    }
+    .start-sub {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin: 4px 0 0;
+    }
+
+    .start-bottom {
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      width: 100%;
+    }
+    .char-card {
+      position: relative;
+      border-radius: 16px;
+      padding: 12px 14px;
+      cursor: pointer;
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: transform 140ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .char-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(96, 165, 250, 0.7);
+    }
+    .char-card.selected {
+      border-color: #3b82f6;
+      background: rgba(30, 58, 138, 0.58);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35), 0 12px 28px rgba(0, 0, 0, 0.38);
+    }
+    .char-card.girl.selected {
+      border-color: #14b8a6;
+      background: rgba(15, 118, 110, 0.58);
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.35), 0 12px 28px rgba(0, 0, 0, 0.38);
+    }
+    .char-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .char-name {
+      font-size: 16px;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .char-hi {
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    .char-status {
+      font-size: 11px;
+      color: #bae6fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .char-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+      flex-wrap: wrap;
+    }
+    .upload-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f8fafc;
+      cursor: pointer;
+    }
+    .upload-label:hover { background: rgba(255, 255, 255, 0.24); }
+    .upload-input { display: none; }
+    .flip-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .flip-btn.active { background: #eab308; color: #0f172a; border-color: #fde047; }
+
+    .start-cta-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+    }
+    #btn-play {
+      appearance: none;
+      border: 0;
+      padding: 12px 38px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #fff;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      box-shadow: 0 10px 26px rgba(37, 99, 235, 0.45);
+      cursor: pointer;
+      transition: transform 140ms ease, filter 140ms ease;
+    }
+    #btn-play:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    #btn-play:active { transform: scale(0.98); }
+
+    .repo-note {
+      font-size: 11px;
+      color: #e2e8f0;
+      text-align: center;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .repo-note code {
+      color: #fde047;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* ---------- In-Game HUD ---------- */
+    body.in-start .game-hud {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .game-hud {
+      transition: opacity 240ms ease;
+    }
+
+    #top-left {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 10;
+      border-radius: 14px;
+      padding: 10px 14px;
+      max-width: min(320px, calc(100vw - 168px));
+      pointer-events: auto;
+    }
+    #hud-zone {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #hud-zone::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #ef4444;
+      flex-shrink: 0;
+      box-shadow: 0 0 8px #ef4444;
+    }
+    #hud-gps {
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #cbd5e1;
+      margin-top: 3px;
+    }
+    #hud-sub {
+      font-size: 10px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    #btn-open-select {
+      appearance: none;
+      margin-top: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #btn-open-select:hover { background: #2563eb; color: #fff; }
+
+    #top-right {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    #minimap-wrap {
+      border-radius: 12px;
+      padding: 5px;
+      overflow: hidden;
+    }
+    #minimap-canvas {
+      display: block;
+      width: 136px;
+      height: 158px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .mini-label {
+      font-size: 10px;
+      color: #cbd5e1;
+      text-align: center;
+      padding-top: 3px;
+      letter-spacing: 0.02em;
+    }
+    .pill-row {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+    }
+    .pill-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 140ms, color 140ms;
+      white-space: nowrap;
+    }
+    .pill-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .pill-btn.active-pill { background: #2563eb; color: #fff; }
+
+    #landmark-bar {
+      position: fixed;
+      bottom: 48px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      gap: 6px;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+      padding: 5px 8px;
+      border-radius: 999px;
+      scrollbar-width: none;
+    }
+    #landmark-bar::-webkit-scrollbar { display: none; }
+    .lm-chip {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(30, 41, 59, 0.78);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 140ms, border-color 140ms;
+    }
+    .lm-chip:hover { background: rgba(37, 99, 235, 0.85); border-color: #60a5fa; color: #fff; }
+
+    #controls-hint {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-size: 11px;
+      color: #e2e8f0;
+      padding: 5px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    #touch-controls {
+      display: none;
+      position: fixed;
+      inset: auto 16px 86px 16px;
+      z-index: 12;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+    @media (pointer: coarse), (max-width: 720px) {
+      #touch-controls { display: flex; }
+      #controls-hint { display: none; }
+      #minimap-canvas { width: 102px; height: 118px; }
+      #landmark-bar { bottom: 12px; }
+      .char-card { padding: 10px 11px; }
+      .char-name { font-size: 14px; }
+    }
+    #joy-base {
+      pointer-events: auto;
+      width: 96px;
+      height: 96px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.52);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    #joy-knob {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      background: rgba(248, 250, 252, 0.85);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+    }
+    .touch-actions {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .touch-btn {
+      width: 58px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 23, 42, 0.68);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 700;
+      touch-action: manipulation;
+    }
+    .touch-btn:active { background: #2563eb; }
+  </style>
+</head>
+<body class="in-start">
+  <canvas id="game-canvas" aria-label="Interactive 3D map of SIRT Road, Ayodhya Bypass, Bhopal"></canvas>
+
+  <!-- Start Screen: Boy / Girl Character Selection -->
+  <section id="start-screen" aria-label="Choose your character">
+    <div class="start-header hud-panel">
+      <span class="start-badge">SIRT Road · Bhopal 3D</span>
+      <h1 class="start-title">Choose Your Character</h1>
+      <p class="start-sub">अपना कैरेक्टर चुनें — Boy ya Girl — phir SIRT Road explore karein</p>
+    </div>
+
+    <div class="start-bottom">
+      <div class="char-grid" role="radiogroup" aria-label="Character gender">
+        <div class="char-card boy selected" id="card-boy" data-gender="boy" role="radio" aria-checked="true" tabindex="0">
+          <div class="char-card-top">
+            <span class="char-name">Boy <span class="char-hi">(लड़का)</span></span>
+          </div>
+          <div class="char-status" id="status-boy">Built-in Boy model</div>
+          <div class="char-actions">
+            <label class="upload-label" title="Preview a local .glb or .gltf file for Boy">
+              Upload .glb/.gltf
+              <input type="file" accept=".glb,.gltf" class="upload-input" id="upload-boy" />
+            </label>
+            <button type="button" class="flip-btn" id="flip-boy" title="Rotate custom model 180° if facing backwards" hidden>Flip 180°</button>
+          </div>
+        </div>
+
+        <div class="char-card girl" id="card-girl" data-gender="girl" role="radio" aria-checked="false" tabindex="0">
+          <div class="char-card-top">
+            <span class="char-name">Girl <span class="char-hi">(लड़की)</span></span>
+          </div>
+          <div class="char-status" id="status-girl">Built-in Girl model</div>
+          <div class="char-actions">
+            <label class="upload-label" title="Preview a local .glb or .gltf file for Girl">
+              Upload .glb/.gltf
+              <input type="file" accept=".glb,.gltf" class="upload-input" id="upload-girl" />
+            </label>
+            <button type="button" class="flip-btn" id="flip-girl" title="Rotate custom model 180° if facing backwards" hidden>Flip 180°</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="start-cta-row">
+        <button id="btn-play" type="button">PLAY · Start Game</button>
+      </div>
+
+      <div class="repo-note">
+        Auto-loads <code>character/boy/boy.glb</code> &amp; <code>character/girl/girl.glb</code> from GitHub repo
+      </div>
+    </div>
+  </section>
+
+  <!-- In-Game HUD -->
+  <div id="top-left" class="hud-panel game-hud">
+    <div id="hud-zone">SIRT Archway · Ayodhya Bypass</div>
+    <div id="hud-gps">23.278682° N, 77.455325° E</div>
+    <div id="hud-sub">Jul 2026 Street View · Active: <span id="hud-char-label">Boy</span></div>
+    <button id="btn-open-select" type="button">Switch Boy / Girl</button>
+  </div>
+
+  <div id="top-right" class="game-hud">
+    <div id="minimap-wrap" class="hud-panel">
+      <canvas id="minimap-canvas" width="170" height="198" title="Click anywhere on map to move character"></canvas>
+      <div class="mini-label">Click map to jump · Red = target zone</div>
+    </div>
+    <div class="pill-row hud-panel" role="group" aria-label="Camera mode">
+      <button class="pill-btn active-pill" data-cam="third">3rd</button>
+      <button class="pill-btn" data-cam="fpv">Street</button>
+      <button class="pill-btn" data-cam="map">Aerial</button>
+    </div>
+    <div class="pill-row hud-panel" role="group" aria-label="Lighting">
+      <button class="pill-btn active-pill" data-light="day">Day</button>
+      <button class="pill-btn" data-light="golden">Golden</button>
+      <button class="pill-btn" data-light="overcast">Jul Sky</button>
+    </div>
+  </div>
+
+  <div id="landmark-bar" class="hud-panel game-hud" aria-label="Jump to landmark"></div>
+
+  <div id="controls-hint" class="hud-panel game-hud">
+    <b>WASD / Arrows</b> Walk &nbsp;·&nbsp; <b>Shift</b> Run &nbsp;·&nbsp; <b>Space</b> Jump &nbsp;·&nbsp; <b>Drag / Q,E</b> Look &nbsp;·&nbsp; <b>Scroll</b> Zoom &nbsp;·&nbsp; <b>V</b> View &nbsp;·&nbsp; <b>T</b> Sky
+  </div>
+
+  <div id="touch-controls" class="game-hud">
+    <div id="joy-base"><div id="joy-knob"></div></div>
+    <div class="touch-actions">
+      <button id="btn-sprint" class="touch-btn">RUN</button>
+      <button id="btn-jump" class="touch-btn">JUMP</button>
+    </div>
+  </div>
+
+  <script>/*__BUNDLE__*/</script>
+</body>
+</html>

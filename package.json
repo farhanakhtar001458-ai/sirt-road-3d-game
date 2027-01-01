@@ -1,0 +1,16 @@
+{
+  "name": "sirt-road-3d-game",
+  "version": "1.1.0",
+  "description": "Detailed 3D open-world map and game for SIRT Road, Ayodhya Bypass, Bhopal — with Boy & Girl custom 3D character support",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "serve": "npx --yes serve dist -l 4173"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
