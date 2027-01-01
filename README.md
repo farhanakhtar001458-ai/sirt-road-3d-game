@@ -22,6 +22,17 @@ Full instructions: [`character/README.md`](./character/README.md)
 
 ---
 
+## Rendering Features (Night Default)
+
+- **PBR Materials:** `MeshStandardMaterial` & `MeshPhysicalMaterial` surfaces with paired procedural roughness/bump maps, damp monsoon road sheen, glossy building windows, clearcoat car paint, and emissive lit windows/signs/headlamps.
+- **Soft Shadows:** Tight `42 m` `PCFShadowMap` (`2048×2048`, `radius = 4.2`, `normalBias = 0.035`) paired with a feathered radial contact shadow beneath the player.
+- **Night Scene & Procedural HDRI:** Default starry moonlit night sky with Bhopal horizon city-glow, offline `PMREMGenerator` HDRI lighting with virtual streetlamp bounce cards, 11 streetlamps with glow halos, and 11 landmark `PointLight` pools.
+- **Planar Reflection Puddles:** Single shared `Reflector` spanning 11 organic rippled wet monsoon puddles along SIRT Rd with FBM feathered edges, animated raindrop-ring distortion, and Schlick Fresnel blending.
+- **Particle System:** Fluttering warm fireflies/lamp moths around streetlamps, drifting mist/pollen motes, and angled monsoon drizzle streaks.
+- **Post-Processing & Color Grading:** `EffectComposer` pipeline with selective linear HDR `UnrealBloomPass` → ACES Filmic `OutputPass` → split-tone sRGB `ColorGradingShader` (cool teal/indigo shadows, warm amber highlights, contrast, saturation, vignette, and anti-banding film grain).
+
+---
+
 ## Project Structure
 
 ```text
@@ -32,11 +43,12 @@ sirt-road-3d-game/
 │   └── README.md          # Custom model & animation guide
 ├── src/
 │   ├── layout.js          # GPS-to-3D coordinate system, road splines, landmarks & fixed OBB collisions
-│   ├── textures.js        # Procedural road/wall/facade textures & bilingual Hindi-English signboards
-│   ├── props.js           # Eucalyptus/neem/palm trees, poles, wires, pylons & Indian street vehicles
+│   ├── textures.js        # Procedural PBR maps (roughness/bump/emissive) & bilingual signboards
+│   ├── props.js           # Trees, poles, wires, streetlamps, pylons & Indian street vehicles
+│   ├── environment.js     # HDRI PMREM manager, planar puddle Reflector, particles & ColorGradingShader
 │   ├── world.js           # Full SIRT Rd, Ayodhya Bypass, Y-fork, Tanisha Estate & Goodwill Library world
 │   ├── character.js       # Procedural Boy & Girl rigs + GLTFLoader custom character system
-│   ├── main.js            # Three.js engine, sky shader, lighting presets, start screen & minimap
+│   ├── main.js            # Three.js engine, sky shader, EffectComposer, lighting presets & minimap
 │   └── template.html      # Responsive game UI & Boy/Girl selector screen
 ├── scripts/
 │   └── build.js           # Bundles src/ into self-contained dist/index.html & copies character/
@@ -59,7 +71,7 @@ sirt-road-3d-game/
 | Look / Orbit | Mouse drag or `Q` / `E` | Drag screen |
 | Zoom | Mouse wheel | — |
 | Camera View | `V` (`3rd` / `Street` / `Aerial`) | HUD pills |
-| Sky / Lighting | `T` (`Day` / `Golden` / `Jul Sky`) | HUD pills |
+| Sky / Lighting | `T` (`Night` / `Day` / `Golden` / `Jul Sky`) | HUD pills |
 | Fast Travel | Click minimap or landmark chips | Tap minimap / chips |
 
 ---

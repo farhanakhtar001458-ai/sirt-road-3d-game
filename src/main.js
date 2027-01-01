@@ -14,12 +14,23 @@ import {
   getLandmarkWorldPos,
 } from './layout.js';
 import { buildWorld } from './world.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   CHARACTER_CONFIG,
   createProceduralCharacter,
   tryLoadRepoCharacter,
   loadCharacterFromFile,
 } from './character.js';
+import {
+  createHDRIEnvironmentManager,
+  createPlanarReflectionPuddles,
+  createParticleSystem,
+  ColorGradingShader,
+} from './environment.js';
 
 // ---------- Renderer & Scene Setup ----------
 const canvas = document.getElementById('game-canvas');
@@ -27,23 +38,27 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // Supports shadow.radius cleanly in Three.js r188+
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xcfdbe6, 0.0032);
+scene.fog = new THREE.FogExp2(0x0c1526, 0.0044);
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 720);
 
-// ---------- Procedural Sky Dome Shader ----------
+// ---------- Procedural Sky Dome Shader (Day / Golden / Monsoon / Starry Moonlit Night) ----------
 const skyUniforms = {
-  uTopColor: { value: new THREE.Color(0x4f84be) },
-  uHorizonColor: { value: new THREE.Color(0xd7e3ed) },
-  uSunDir: { value: new THREE.Vector3(0.45, 0.62, -0.55).normalize() },
-  uSunColor: { value: new THREE.Color(0xfff4d6) },
+  uTopColor: { value: new THREE.Color(0x060b1c) },
+  uHorizonColor: { value: new THREE.Color(0x162944) },
+  uSunDir: { value: new THREE.Vector3(-34, 42, -62).normalize() },
+  uSunColor: { value: new THREE.Color(0xbfd8ff) },
   uTime: { value: 0 },
-  uCloudOpacity: { value: 0.42 },
+  uCloudOpacity: { value: 0.34 },
+  uIsNight: { value: 1.0 },
+  uStarOpacity: { value: 0.95 },
+  uCityGlowColor: { value: new THREE.Color(0x8f4e1c) },
+  uCityGlowStrength: { value: 0.38 },
 };
 const skyGeo = new THREE.SphereGeometry(520, 32, 20);
 const skyMat = new THREE.ShaderMaterial({
@@ -65,10 +80,17 @@ const skyMat = new THREE.ShaderMaterial({
     uniform vec3 uSunColor;
     uniform float uTime;
     uniform float uCloudOpacity;
+    uniform float uIsNight;
+    uniform float uStarOpacity;
+    uniform vec3 uCityGlowColor;
+    uniform float uCityGlowStrength;
     varying vec3 vWorldPos;
 
     float hash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+    float hash3(vec3 p) {
+      return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123);
     }
     float noise(vec2 p) {
       vec2 i = floor(p);
@@ -80,23 +102,64 @@ const skyMat = new THREE.ShaderMaterial({
         f.y
       );
     }
+    float starLayer(vec3 dir, float scale, float threshold, float time) {
+      vec3 p = dir * scale;
+      vec3 id = floor(p);
+      vec3 f = fract(p) - 0.5;
+      float r = hash3(id);
+      if (r < threshold) return 0.0;
+      float d = length(f - (vec3(hash3(id + 1.7), hash3(id + 3.1), hash3(id + 5.9)) - 0.5) * 0.55);
+      float twinkle = 0.65 + 0.35 * sin(time * (1.2 + r * 2.8) + r * 62.8);
+      return smoothstep(0.16, 0.02, d) * twinkle;
+    }
+
     void main() {
       vec3 dir = normalize(vWorldPos);
       float h = clamp(dir.y, 0.0, 1.0);
-      vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.6));
+      vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.58));
 
-      // Subtle hazy Bhopal horizon sun glow
+      // Warm Bhopal city light-pollution scatter band near the night horizon
+      if (uCityGlowStrength > 0.01) {
+        float band = exp(-max(dir.y, 0.0) * 6.5) * smoothstep(-0.18, 0.04, dir.y);
+        col += uCityGlowColor * band * uCityGlowStrength;
+      }
+
+      // Twinkling stars on night sky (faded near horizon & moon)
       float sunAmt = max(dot(dir, uSunDir), 0.0);
-      col += uSunColor * pow(sunAmt, 12.0) * 0.25;
-      col += uSunColor * smoothstep(0.996, 0.999, sunAmt) * 0.9;
+      float stars = 0.0;
+      if (uStarOpacity > 0.01 && dir.y > 0.02) {
+        stars = starLayer(dir, 55.0, 0.968, uTime) * 1.15
+              + starLayer(dir, 110.0, 0.982, uTime * 0.8 + 4.0) * 0.85;
+        stars *= smoothstep(0.02, 0.24, dir.y) * (1.0 - smoothstep(0.95, 0.995, sunAmt)) * uStarOpacity;
+      }
 
-      // Soft drifting monsoon/summer clouds
+      // Sun or Moon glow + disc with subtle craters at night
+      float haloPow = mix(12.0, 26.0, uIsNight);
+      col += uSunColor * pow(sunAmt, haloPow) * mix(0.25, 0.42, uIsNight);
+      col += uSunColor * pow(sunAmt, 140.0) * mix(0.0, 0.55, uIsNight);
+      float disc = smoothstep(mix(0.996, 0.9978, uIsNight), mix(0.999, 0.9988, uIsNight), sunAmt);
+      if (uIsNight > 0.5) {
+        float crater = 0.86 + 0.14 * noise(dir.xy * 85.0 + 3.1);
+        col = mix(col, vec3(0.94, 0.97, 1.0) * crater * 1.35, disc);
+      } else {
+        col += uSunColor * disc * 0.9;
+      }
+
+      // Soft drifting clouds (moonlit indigo at night, sunlit by day)
+      float cloudMask = 0.0;
       if (dir.y > 0.03) {
         vec2 uv = dir.xz / (dir.y + 0.18) * 1.4 + vec2(uTime * 0.008, uTime * 0.004);
         float c = noise(uv) * 0.6 + noise(uv * 2.1 + 3.2) * 0.3 + noise(uv * 4.3) * 0.1;
-        float cloudMask = smoothstep(0.46, 0.80, c) * smoothstep(0.03, 0.22, dir.y);
-        col = mix(col, mix(vec3(0.96, 0.97, 0.98), uSunColor, 0.18), cloudMask * uCloudOpacity);
+        cloudMask = smoothstep(0.46, 0.80, c) * smoothstep(0.03, 0.22, dir.y);
+        vec3 cloudCol = uIsNight > 0.5
+          ? mix(vec3(0.08, 0.12, 0.22), uSunColor * 0.45, pow(sunAmt, 3.0) * 0.85)
+          : mix(vec3(0.96, 0.97, 0.98), uSunColor, 0.18);
+        col = mix(col, cloudCol, cloudMask * uCloudOpacity);
       }
+
+      // Stars shine through gaps in the clouds
+      col += vec3(0.88, 0.94, 1.0) * stars * (1.0 - cloudMask * uCloudOpacity * 1.4);
+
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -104,27 +167,59 @@ const skyMat = new THREE.ShaderMaterial({
 const skyDome = new THREE.Mesh(skyGeo, skyMat);
 scene.add(skyDome);
 
-// ---------- Lighting Setup & Presets ----------
-const hemiLight = new THREE.HemisphereLight(0xdce8f2, 0x736c54, 1.05);
+// ---------- Lighting Setup, Soft Shadows & HDRI Presets ----------
+const hdriMgr = createHDRIEnvironmentManager(renderer);
+
+const hemiLight = new THREE.HemisphereLight(0x243b5e, 0x241d17, 0.72);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.05);
-sunLight.position.set(55, 88, 35);
+const sunLight = new THREE.DirectionalLight(0xbfd8ff, 1.15);
+sunLight.position.set(-34, 42, -62);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.width = 2048;
 sunLight.shadow.mapSize.height = 2048;
-sunLight.shadow.camera.near = 10;
-sunLight.shadow.camera.far = 260;
-const shadowBound = 68;
+sunLight.shadow.camera.near = 8;
+sunLight.shadow.camera.far = 220;
+const shadowBound = 42;
 sunLight.shadow.camera.left = -shadowBound;
 sunLight.shadow.camera.right = shadowBound;
 sunLight.shadow.camera.top = shadowBound;
 sunLight.shadow.camera.bottom = -shadowBound;
-sunLight.shadow.bias = -0.0005;
+sunLight.shadow.bias = -0.00035;
+sunLight.shadow.normalBias = 0.035;
+sunLight.shadow.radius = 4.2; // Smooth soft penumbra shadows
 scene.add(sunLight);
 scene.add(sunLight.target);
 
 const LIGHTING_PRESETS = {
+  night: {
+    label: 'Night',
+    top: 0x060b1c,
+    horizon: 0x162944,
+    fog: 0x0c1526,
+    fogDensity: 0.0044,
+    sunColor: 0xbfd8ff,
+    sunIntensity: 1.15,
+    sunOffset: [-34, 42, -62],
+    hemiSky: 0x2c4770,
+    hemiGround: 0x2c231b,
+    hemiIntensity: 0.86,
+    cloudOpacity: 0.34,
+    starOpacity: 0.95,
+    isNight: 1.0,
+    cityGlow: 0x8f4e1c,
+    cityGlowStrength: 0.38,
+    exposure: 1.15,
+    bloom: { strength: 0.28, radius: 0.44, threshold: 1.22 },
+    grade: {
+      contrast: 1.08,
+      saturation: 1.15,
+      shadowTint: [0.91, 0.97, 1.09],
+      highlightTint: [1.07, 1.01, 0.93],
+      vignette: 0.26,
+      grain: 0.015,
+    },
+  },
   day: {
     label: 'Day',
     top: 0x4f84be,
@@ -138,7 +233,20 @@ const LIGHTING_PRESETS = {
     hemiGround: 0x766e56,
     hemiIntensity: 1.0,
     cloudOpacity: 0.36,
-    exposure: 1.05,
+    starOpacity: 0.0,
+    isNight: 0.0,
+    cityGlow: 0x000000,
+    cityGlowStrength: 0.0,
+    exposure: 1.04,
+    bloom: { strength: 0.08, radius: 0.35, threshold: 1.15 },
+    grade: {
+      contrast: 1.04,
+      saturation: 1.06,
+      shadowTint: [0.98, 1.0, 1.02],
+      highlightTint: [1.03, 1.01, 0.97],
+      vignette: 0.14,
+      grain: 0.005,
+    },
   },
   golden: {
     label: 'Golden',
@@ -153,7 +261,20 @@ const LIGHTING_PRESETS = {
     hemiGround: 0x5c4a38,
     hemiIntensity: 0.88,
     cloudOpacity: 0.45,
+    starOpacity: 0.12,
+    isNight: 0.0,
+    cityGlow: 0xff8c42,
+    cityGlowStrength: 0.25,
     exposure: 1.02,
+    bloom: { strength: 0.22, radius: 0.45, threshold: 0.96 },
+    grade: {
+      contrast: 1.08,
+      saturation: 1.14,
+      shadowTint: [0.94, 0.95, 1.05],
+      highlightTint: [1.09, 1.0, 0.90],
+      vignette: 0.24,
+      grain: 0.009,
+    },
   },
   overcast: {
     label: 'Real Jul',
@@ -168,35 +289,95 @@ const LIGHTING_PRESETS = {
     hemiGround: 0x6f6956,
     hemiIntensity: 1.25,
     cloudOpacity: 0.72,
+    starOpacity: 0.0,
+    isNight: 0.0,
+    cityGlow: 0x000000,
+    cityGlowStrength: 0.0,
     exposure: 1.0,
+    bloom: { strength: 0.10, radius: 0.35, threshold: 1.08 },
+    grade: {
+      contrast: 1.06,
+      saturation: 0.96,
+      shadowTint: [0.96, 0.99, 1.04],
+      highlightTint: [1.01, 1.01, 1.0],
+      vignette: 0.20,
+      grain: 0.008,
+    },
   },
 };
 
-let currentLighting = 'day';
+// ---------- Post-Processing Pipeline (Selective Bloom -> ACES Output -> sRGB Color Grading) ----------
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.34,
+  0.48,
+  0.88
+);
+composer.addPass(bloomPass);
+
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+const gradePass = new ShaderPass(ColorGradingShader);
+composer.addPass(gradePass);
+
+// ---------- Build World, Planar Reflections, Particles & Character ----------
+const world = buildWorld(scene);
+const puddles = createPlanarReflectionPuddles(scene);
+const particles = createParticleSystem(scene, world.lampPositions);
+
+let currentLighting = 'night';
 function applyLighting(mode) {
-  const p = LIGHTING_PRESETS[mode] || LIGHTING_PRESETS.day;
+  const p = LIGHTING_PRESETS[mode] || LIGHTING_PRESETS.night;
   currentLighting = mode;
+
   skyUniforms.uTopColor.value.setHex(p.top);
   skyUniforms.uHorizonColor.value.setHex(p.horizon);
   skyUniforms.uSunColor.value.setHex(p.sunColor);
   skyUniforms.uCloudOpacity.value = p.cloudOpacity;
+  skyUniforms.uStarOpacity.value = p.starOpacity;
+  skyUniforms.uIsNight.value = p.isNight;
+  skyUniforms.uCityGlowColor.value.setHex(p.cityGlow);
+  skyUniforms.uCityGlowStrength.value = p.cityGlowStrength;
   const sunDir = new THREE.Vector3(...p.sunOffset).normalize();
   skyUniforms.uSunDir.value.copy(sunDir);
+
   scene.fog.color.setHex(p.fog);
   scene.fog.density = p.fogDensity;
+  scene.environment = hdriMgr.getEnvMap(mode, p);
+
   sunLight.color.setHex(p.sunColor);
   sunLight.intensity = p.sunIntensity;
   hemiLight.color.setHex(p.hemiSky);
   hemiLight.groundColor.setHex(p.hemiGround);
   hemiLight.intensity = p.hemiIntensity;
   renderer.toneMappingExposure = p.exposure;
+
+  bloomPass.strength = p.bloom.strength;
+  bloomPass.radius = p.bloom.radius;
+  bloomPass.threshold = p.bloom.threshold;
+
+  const gu = gradePass.uniforms;
+  gu.uContrast.value = p.grade.contrast;
+  gu.uSaturation.value = p.grade.saturation;
+  gu.uShadowTint.value.set(...p.grade.shadowTint);
+  gu.uHighlightTint.value.set(...p.grade.highlightTint);
+  gu.uVignette.value = p.grade.vignette;
+  gu.uGrain.value = p.grade.grain;
+
+  world.setLightingMode(mode);
+  puddles.setMode(mode);
+  particles.setMode(mode);
+
   document.querySelectorAll('[data-light]').forEach((btn) => {
     btn.classList.toggle('active-pill', btn.dataset.light === mode);
   });
 }
 
-// ---------- Build World & Dynamic Boy/Girl Character Manager ----------
-const world = buildWorld(scene);
 let player = createProceduralCharacter('boy');
 scene.add(player.root);
 
@@ -411,7 +592,7 @@ window.addEventListener('keydown', (e) => {
     setCameraMode(order[(order.indexOf(state.camMode) + 1) % order.length]);
   }
   if (k === 'KeyT') {
-    const order = ['day', 'golden', 'overcast'];
+    const order = ['night', 'day', 'golden', 'overcast'];
     applyLighting(order[(order.indexOf(currentLighting) + 1) % order.length]);
   }
   if (k === 'Space' && state.grounded) {
@@ -690,6 +871,8 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.resolution.set(window.innerWidth, window.innerHeight);
 });
 
 let paused = false;
@@ -699,7 +882,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- Main Simulation Loop ----------
-applyLighting('day');
+applyLighting('night');
 setCameraMode('third');
 updateHUD(true);
 
@@ -870,10 +1053,13 @@ function tick(now) {
     camera.lookAt(state.x, targetY, state.z);
   }
 
-  // Animate world foliage, highway traffic & birds
+  // Animate world foliage, highway traffic, reflective puddles & atmospheric particles
   world.update(dt, elapsed);
+  puddles.update(elapsed);
+  particles.update(dt, elapsed, state.x, state.z);
+  gradePass.uniforms.uTime.value = elapsed;
 
-  renderer.render(scene, camera);
+  composer.render();
   updateHUD(false);
 }
 

@@ -7,6 +7,29 @@ function mat(key, factory) {
   return shared[key];
 }
 
+export function getSharedNightMaterials() {
+  return {
+    headlamp: mat('headlamp', () => new THREE.MeshStandardMaterial({
+      color: 0xfff8dc,
+      emissive: 0xfff1c4,
+      emissiveIntensity: 0.45,
+      roughness: 0.15,
+    })),
+    tail: mat('tail', () => new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      emissive: 0xff1e1e,
+      emissiveIntensity: 0.35,
+      roughness: 0.25,
+    })),
+    lampHead: mat('lampHead', () => new THREE.MeshStandardMaterial({
+      color: 0xfff5d6,
+      emissive: 0xffb347,
+      emissiveIntensity: 0.6,
+      roughness: 0.2,
+    })),
+  };
+}
+
 // ---------- Indian Vegetation (Eucalyptus, Neem/Acacia, Palm, Bushes) ----------
 
 export function createEucalyptusTree(height = 11.5, seed = 1) {
@@ -318,7 +341,7 @@ export function createScooter(color = 0xf0f2f4) {
   bar.position.set(0, 1.04, 0.34);
   const lamp = new THREE.Mesh(
     new THREE.BoxGeometry(0.22, 0.14, 0.12),
-    mat('headlamp', () => new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0x222211 }))
+    mat('headlamp', () => new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xfff1c4, emissiveIntensity: 0.45, roughness: 0.15 }))
   );
   lamp.position.set(0, 1.04, 0.44);
 
@@ -363,12 +386,27 @@ export function createMotorcycle(tankColor = 0x1e2228) {
 
 export function createCar(color = 0xf1f5f9, isSUV = false) {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.25 });
-  const glassMat = mat('carGlass', () => new THREE.MeshStandardMaterial({ color: 0x1e2c3a, roughness: 0.12, metalness: 0.6 }));
-  const tireMat = mat('tire', () => new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.9 }));
-  const rimMat = mat('chrome', () => new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 }));
-  const tailMat = mat('tail', () => new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 }));
-  const headMat = mat('headlamp', () => new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0x222211 }));
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: 0.24,
+    metalness: 0.42,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.35,
+  });
+  const glassMat = mat('carGlass', () => new THREE.MeshPhysicalMaterial({
+    color: 0x0e1a28,
+    roughness: 0.06,
+    metalness: 0.22,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    reflectivity: 1.0,
+    envMapIntensity: 1.65,
+  }));
+  const tireMat = mat('tire', () => new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.92 }));
+  const rimMat = mat('chrome', () => new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.95, clearcoat: 0.5, envMapIntensity: 1.4 }));
+  const tailMat = mat('tail', () => new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xff1e1e, emissiveIntensity: 0.35, roughness: 0.25 }));
+  const headMat = mat('headlamp', () => new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xfff1c4, emissiveIntensity: 0.45, roughness: 0.15 }));
 
   const w = isSUV ? 1.88 : 1.72;
   const l = isSUV ? 4.35 : 3.72;
@@ -465,6 +503,16 @@ export function createAutoRickshaw() {
   roof.position.set(0, 1.62, -0.15);
   const frontCol = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.72, 0.22), yellowMat);
   frontCol.position.set(0, 1.24, 0.74);
+  const headMat = mat('headlamp', () => new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xfff1c4, emissiveIntensity: 0.45, roughness: 0.15 }));
+  const tailMat = mat('tail', () => new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xff1e1e, emissiveIntensity: 0.35, roughness: 0.25 }));
+  const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), headMat);
+  hl.position.set(0, 0.78, 1.18);
+  g.add(hl);
+  for (const sx of [-0.46, 0.46]) {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.06), tailMat);
+    tl.position.set(sx, 0.62, -1.18);
+    g.add(tl);
+  }
   for (const sx of [-0.58, 0.58]) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.74, 6), darkMat);
     p.position.set(sx, 1.24, -0.98);
@@ -513,8 +561,8 @@ export function createJerseyBarrier(painted = true) {
 
 export function createDualStreetlight(height = 9.2) {
   const g = new THREE.Group();
-  const metal = mat('galv', () => new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.4, metalness: 0.65 }));
-  const bulb = mat('lampHead', () => new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x334155 }));
+  const metal = mat('galv', () => new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.35, metalness: 0.72, envMapIntensity: 1.25 }));
+  const bulb = mat('lampHead', () => new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffb347, emissiveIntensity: 0.6 }));
 
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, height, 8), metal);
   pole.position.y = height / 2;
@@ -525,11 +573,32 @@ export function createDualStreetlight(height = 9.2) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.9), metal);
     arm.position.set(0, height - 0.1, dir * 0.95);
     arm.rotation.x = dir * -0.18;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.55), bulb);
-    head.position.set(0, height + 0.06, dir * 1.8);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.62), bulb);
+    head.position.set(0, height + 0.04, dir * 1.8);
     g.add(arm, head);
   }
   return g;
+}
+
+export function createRoadStreetLamp(height = 6.8) {
+  const g = new THREE.Group();
+  const metal = mat('galv', () => new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.35, metalness: 0.72, envMapIntensity: 1.25 }));
+  const bulb = mat('lampHead', () => new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffb347, emissiveIntensity: 0.6 }));
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 0.45, 8), metal);
+  base.position.y = 0.22;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.11, height, 8), metal);
+  pole.position.y = height * 0.5;
+  pole.castShadow = true;
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.65), metal);
+  arm.position.set(0, height + 0.12, 0.8);
+  arm.rotation.x = -0.14;
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.56), metal);
+  housing.position.set(0, height + 0.24, 1.56);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.48), bulb);
+  head.position.set(0, height + 0.18, 1.56);
+  g.add(base, pole, arm, housing, head);
+  return { group: g, bulbLocalPos: new THREE.Vector3(0, height + 0.1, 1.56) };
 }
 
 export function createWaterTank(color = 0xf4f6f8) {

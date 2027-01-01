@@ -18,7 +18,8 @@ import {
   createWhitewashedWallTexture,
   createCorrugatedMetalTexture,
   createWireMeshTexture,
-  createFacadeTexture,
+  createFacadePBR,
+  createSurfacePBRMaps,
   createShutterTexture,
   createGateTexture,
   buildAllSigns,
@@ -38,11 +39,14 @@ import {
   createAutoRickshaw,
   createJerseyBarrier,
   createDualStreetlight,
+  createRoadStreetLamp,
+  getSharedNightMaterials,
   createWaterTank,
   createSignPost,
   createRoadsideStall,
   createPlasticChair,
 } from './props.js';
+import { createGlowSpriteTexture } from './environment.js';
 
 export function buildWorld(scene) {
   const worldGroup = new THREE.Group();
@@ -53,7 +57,16 @@ export function buildWorld(scene) {
   const animatedTrees = [];
   const highwayTraffic = [];
 
-  // Shared core textures & materials
+  // Registries for Night/Day PBR transitions
+  const windowEmissiveMats = [];
+  const signEmissiveMats = [];
+  const roadPBRMats = [];
+  const lampHalos = [];
+  const localLights = [];
+  const lampPositions = [];
+  const lampGlowTex = createGlowSpriteTexture('#ffe2a8', '#ff9f43');
+
+  // Shared core textures & paired PBR maps
   const groundTex = createGroundTexture();
   const concreteTex = createConcreteRoadTexture();
   const asphaltTex = createAsphaltTexture();
@@ -69,22 +82,37 @@ export function buildWorld(scene) {
   const darkGateTex = createGateTexture('#272b30', true);
   const brownGateTex = createGateTexture('#3c2419', true);
 
-  const wallMatA = new THREE.MeshStandardMaterial({ map: wallTexA, roughness: 0.92 });
-  const wallMatB = new THREE.MeshStandardMaterial({ map: wallTexB, roughness: 0.94 });
-  const rustedMat = new THREE.MeshStandardMaterial({ map: rustedTex, roughness: 0.85, metalness: 0.3, side: THREE.DoubleSide });
-  const silverMat = new THREE.MeshStandardMaterial({ map: silverTex, roughness: 0.55, metalness: 0.65, side: THREE.DoubleSide });
+  const concretePBR = createSurfacePBRMaps('concrete', 901);
+  const asphaltPBR = createSurfacePBRMaps('asphalt', 902);
+  const paverPBR = createSurfacePBRMaps('paver', 903);
+  const wallPBR = createSurfacePBRMaps('wall', 904);
+
+  const wallMatA = new THREE.MeshStandardMaterial({ map: wallTexA, roughnessMap: wallPBR.roughnessMap, bumpMap: wallPBR.bumpMap, bumpScale: 0.035, roughness: 0.92, envMapIntensity: 0.85 });
+  const wallMatB = new THREE.MeshStandardMaterial({ map: wallTexB, roughnessMap: wallPBR.roughnessMap, bumpMap: wallPBR.bumpMap, bumpScale: 0.035, roughness: 0.94, envMapIntensity: 0.85 });
+  const rustedMat = new THREE.MeshStandardMaterial({ map: rustedTex, bumpMap: wallPBR.bumpMap, bumpScale: 0.05, roughness: 0.78, metalness: 0.42, side: THREE.DoubleSide, envMapIntensity: 1.05 });
+  const silverMat = new THREE.MeshPhysicalMaterial({ map: silverTex, roughness: 0.34, metalness: 0.82, clearcoat: 0.25, side: THREE.DoubleSide, envMapIntensity: 1.35 });
   const meshMat = new THREE.MeshStandardMaterial({ map: meshTex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6 });
-  const shutterMat = new THREE.MeshStandardMaterial({ map: shutterTex, roughness: 0.65, metalness: 0.4 });
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.88 });
-  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x3f4750, roughness: 0.72 });
-  const signBackMat = new THREE.MeshStandardMaterial({ color: 0x7b858e, roughness: 0.58, metalness: 0.35 });
+  const shutterMat = new THREE.MeshStandardMaterial({ map: shutterTex, bumpMap: wallPBR.bumpMap, bumpScale: 0.04, roughness: 0.55, metalness: 0.55, envMapIntensity: 1.1 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughnessMap: wallPBR.roughnessMap, bumpMap: wallPBR.bumpMap, bumpScale: 0.025, roughness: 0.86 });
+  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x3f4750, roughness: 0.55, metalness: 0.35 });
+  const signBackMat = new THREE.MeshStandardMaterial({ color: 0x7b858e, roughness: 0.45, metalness: 0.55, envMapIntensity: 1.2 });
   const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x9c968c, roughness: 0.95 });
 
   // ---------- Helper Functions ----------
   function addSignBoard(parent, tex, w, h, x, y, z, rotY, thickness = 0.08) {
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xfff1d6),
+      emissiveIntensity: 0.0,
+      roughness: 0.48,
+      metalness: 0.08,
+      envMapIntensity: 0.9,
+    });
+    signEmissiveMats.push(faceMat);
     const matArr = [
       darkTrimMat, darkTrimMat, darkTrimMat, darkTrimMat,
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }),
+      faceMat,
       signBackMat, // Clean galvanized metallic grey back face instead of harsh black box!
     ];
     const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, thickness), matArr);
@@ -98,7 +126,14 @@ export function buildWorld(scene) {
   function addDecalSign(tex, w, h, s, offset, y, faceEast = true) {
     const f = sampleSmoothFrame(s, offset);
     const rotY = faceEast ? Math.atan2(f.rx, f.rz) : Math.atan2(-f.rx, -f.rz);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 });
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xffe8c2),
+      emissiveIntensity: 0.0,
+      roughness: 0.72,
+    });
+    signEmissiveMats.push(mat);
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     plane.position.set(f.x, y, f.z);
     plane.rotation.y = rotY;
@@ -116,12 +151,22 @@ export function buildWorld(scene) {
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
 
-    const facTex = createFacadeTexture({
+    const facPBR = createFacadePBR({
       wall: wallColor, trim: trimColor, windowColor: winColor,
       floors, cols, balcony, ac, seed,
     });
-    const facMat = new THREE.MeshStandardMaterial({ map: facTex, roughness: 0.86 });
-    const solidMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9 });
+    const facMat = new THREE.MeshStandardMaterial({
+      map: facPBR.map,
+      emissiveMap: facPBR.emissiveMap,
+      emissive: new THREE.Color(0xffe0b0),
+      emissiveIntensity: 0.0,
+      roughnessMap: facPBR.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.12,
+      envMapIntensity: 1.15,
+    });
+    windowEmissiveMats.push(facMat);
+    const solidMat = new THREE.MeshStandardMaterial({ color: wallColor, roughnessMap: wallPBR.roughnessMap, bumpMap: wallPBR.bumpMap, bumpScale: 0.03, roughness: 0.9 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x8b867e, roughness: 0.95 });
 
     const body = new THREE.Mesh(
@@ -157,7 +202,7 @@ export function buildWorld(scene) {
   }
 
   // Build ONE seamless continuous mitered ribbon BufferGeometry (ZERO seams, creases, or discs!)
-  function buildContinuousRibbon(sStart, sEnd, step, halfWidthFn, y, tex, repeatLen = 8.5) {
+  function buildContinuousRibbon(sStart, sEnd, step, halfWidthFn, y, tex, repeatLen = 8.5, pbrType = null) {
     const positions = [];
     const uvs = [];
     const indices = [];
@@ -189,10 +234,16 @@ export function buildWorld(scene) {
     matTex.needsUpdate = true;
     matTex.wrapS = THREE.RepeatWrapping;
     matTex.wrapT = THREE.RepeatWrapping;
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.92 })
-    );
+    const matOpts = { map: matTex, roughness: 0.92 };
+    if (pbrType === 'concrete') {
+      matOpts.roughnessMap = concretePBR.roughnessMap;
+      matOpts.bumpMap = concretePBR.bumpMap;
+      matOpts.bumpScale = 0.04;
+      matOpts.envMapIntensity = 1.1;
+    }
+    const rMat = new THREE.MeshStandardMaterial(matOpts);
+    if (pbrType === 'concrete') roadPBRMats.push(rMat);
+    const mesh = new THREE.Mesh(geo, rMat);
     mesh.receiveShadow = true;
     worldGroup.add(mesh);
     return mesh;
@@ -210,10 +261,16 @@ export function buildWorld(scene) {
     matTex.wrapS = THREE.RepeatWrapping;
     matTex.wrapT = THREE.RepeatWrapping;
     matTex.repeat.set(1, Math.max(1, len / repeatScale));
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, len),
-      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.92 })
-    );
+    const qMat = new THREE.MeshStandardMaterial({
+      map: matTex,
+      roughnessMap: paverPBR.roughnessMap,
+      bumpMap: paverPBR.bumpMap,
+      bumpScale: 0.035,
+      roughness: 0.88,
+      envMapIntensity: 1.0,
+    });
+    roadPBRMats.push(qMat);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, len), qMat);
     const g = new THREE.Group();
     g.position.set(cx, y, cz);
     g.rotation.y = ang;
@@ -300,10 +357,16 @@ export function buildWorld(scene) {
   hwGroup.add(shoulderMesh);
 
   for (const lz of [-6.0, 6.0]) {
-    const lane = new THREE.Mesh(
-      new THREE.PlaneGeometry(9.2, hwLen),
-      new THREE.MeshStandardMaterial({ map: lz < 0 ? hwAspTex : hwAspTex2, roughness: 0.88 })
-    );
+    const laneMat = new THREE.MeshStandardMaterial({
+      map: lz < 0 ? hwAspTex : hwAspTex2,
+      roughnessMap: asphaltPBR.roughnessMap,
+      bumpMap: asphaltPBR.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.85,
+      envMapIntensity: 1.15,
+    });
+    roadPBRMats.push(laneMat);
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(9.2, hwLen), laneMat);
     lane.rotation.x = -Math.PI / 2;
     lane.rotation.z = Math.PI / 2;
     lane.position.set(0, 0.038, lz);
@@ -321,10 +384,16 @@ export function buildWorld(scene) {
   const srvTex = asphaltTex.clone();
   srvTex.needsUpdate = true;
   srvTex.repeat.set(1, 18);
-  const srvRoad = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.6, hwLen),
-    new THREE.MeshStandardMaterial({ map: srvTex, roughness: 0.92 })
-  );
+  const srvMat = new THREE.MeshStandardMaterial({
+    map: srvTex,
+    roughnessMap: asphaltPBR.roughnessMap,
+    bumpMap: asphaltPBR.bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.88,
+    envMapIntensity: 1.05,
+  });
+  roadPBRMats.push(srvMat);
+  const srvRoad = new THREE.Mesh(new THREE.PlaneGeometry(5.6, hwLen), srvMat);
   srvRoad.rotation.x = -Math.PI / 2;
   srvRoad.rotation.z = Math.PI / 2;
   srvRoad.position.set(0, 0.032, 18.0);
@@ -349,6 +418,13 @@ export function buildWorld(scene) {
     const sl = createDualStreetlight(9.4);
     sl.position.set(lx, 0.28, 0);
     hwGroup.add(sl);
+    for (const dir of [-1, 1]) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampGlowTex, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      sp.scale.set(4.2, 4.2, 1);
+      sp.position.set(lx, 9.65, dir * 1.8);
+      hwGroup.add(sp);
+      lampHalos.push(sp);
+    }
   }
 
   for (let i = 0; i < 14; i++) {
@@ -1296,6 +1372,112 @@ export function buildWorld(scene) {
     birds.push({ bg, lw, rw, phase: b * 1.1, cx: bg.position.x, cz: bg.position.z, r: 16 + b * 3 });
   }
 
+  // ---------- 13. SIRT Rd Streetlamps, Glow Halos & Night PointLights ----------
+  const roadLampStations = [
+    { s: 5.0, side: 1 },
+    { s: 22.0, side: -1 },
+    { s: 44.0, side: 1 },
+    { s: 68.0, side: -1 },
+    { s: 94.0, side: 1 },
+    { s: 120.0, side: -1 },
+    { s: 146.0, side: 1 },
+    { s: 172.0, side: -1 },
+    { s: 198.0, side: 1 },
+    { s: 224.0, side: -1 },
+    { s: 248.0, side: 1 },
+  ];
+  for (const st of roadLampStations) {
+    const lf = sampleSmoothFrame(st.s, st.side * 4.9);
+    const { group: lamp, bulbLocalPos } = createRoadStreetLamp(6.9);
+    lamp.position.set(lf.x, 0, lf.z);
+    // Point arm inward over the road carriageway
+    lamp.rotation.y = Math.atan2(-lf.rx * st.side, -lf.rz * st.side);
+    worldGroup.add(lamp);
+    colliders.addCircle(lf.x, lf.z, 0.24);
+
+    lamp.updateMatrixWorld(true);
+    const worldBulb = bulbLocalPos.clone().applyMatrix4(lamp.matrixWorld);
+    lampPositions.push(worldBulb);
+
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: lampGlowTex,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    halo.scale.set(2.8, 2.8, 1);
+    halo.position.copy(worldBulb);
+    worldGroup.add(halo);
+    lampHalos.push(halo);
+  }
+
+  // Carefully budgeted warm PointLights along key landmarks (rich pools, crisp readable signs!)
+  const poolSpecs = [
+    { s: -1.6, off: 0.4, y: 3.8, col: 0xffe4be, int: 14, dist: 20 },  // Gentle spawn/archway front fill
+    { s: 9.2, off: 0.0, y: 4.8, col: 0xffd28a, int: 16, dist: 22 },   // Archway warm interior uplight
+    { s: 23.0, off: -3.2, y: 4.6, col: 0xffae52, int: 13, dist: 22 }, // Yuvraj Dhaba / Arogya
+    { s: 44.0, off: -2.6, y: 5.2, col: 0xffc675, int: 14, dist: 24 }, // Shubham Marriage Garden
+    { s: 72.0, off: -1.8, y: 6.2, col: 0xffb347, int: 16, dist: 24 }, // Mid-section east/west
+    { s: 102.0, off: 1.8, y: 6.2, col: 0xffb347, int: 16, dist: 24 }, // Mid-section trees
+    { s: 136.5, off: -3.0, y: 6.2, col: 0xffe0a8, int: 17, dist: 26 },// SAGE Billboard
+    { s: 170.0, off: 1.0, y: 6.2, col: 0xffb347, int: 16, dist: 24 }, // Y-Fork
+    { s: 202.0, off: -1.8, y: 6.0, col: 0xffc97a, int: 17, dist: 24 },// Tanisha Estate
+    { s: 234.0, off: -2.0, y: 5.6, col: 0xffd89b, int: 17, dist: 24 },// Goodwill Library
+    { x: 42, z: highwayCenterZ(42) - 4, y: 8.5, col: 0xffae52, int: 24, dist: 38 }, // Bypass & Awadh Palace
+  ];
+  for (const ps of poolSpecs) {
+    let lx = ps.x, lz = ps.z;
+    if (ps.s !== undefined) {
+      const f = sampleSmoothFrame(ps.s, ps.off);
+      lx = f.x;
+      lz = f.z;
+    }
+    const pl = new THREE.PointLight(ps.col, 0, ps.dist, 1.55);
+    pl.position.set(lx, ps.y, lz);
+    worldGroup.add(pl);
+    localLights.push({ light: pl, nightIntensity: ps.int });
+  }
+
+  function setLightingMode(mode) {
+    const isNight = mode === 'night';
+    const isGolden = mode === 'golden';
+    const isOvercast = mode === 'overcast';
+
+    // 1. Building lit windows
+    const winEm = isNight ? 1.42 : isGolden ? 0.30 : 0.0;
+    for (const m of windowEmissiveMats) m.emissiveIntensity = winEm;
+
+    // 2. Backlit commercial signboards & SAGE archway (readable without white blowout)
+    const signEm = isNight ? 0.34 : isGolden ? 0.10 : 0.0;
+    for (const m of signEmissiveMats) m.emissiveIntensity = signEm;
+
+    // 3. Damp reflective road roughness (wet sheen at night & monsoon overcast!)
+    const roadRough = isNight ? 0.34 : isOvercast ? 0.48 : isGolden ? 0.72 : 0.88;
+    const roadEnv = isNight ? 1.65 : isOvercast ? 1.25 : 0.9;
+    for (const m of roadPBRMats) {
+      m.roughness = roadRough;
+      m.envMapIntensity = roadEnv;
+    }
+
+    // 4. Streetlamp halos & warm local PointLights
+    const haloOp = isNight ? 0.52 : isGolden ? 0.16 : 0.0;
+    for (const sp of lampHalos) sp.material.opacity = haloOp;
+    const lightMul = isNight ? 1.0 : isGolden ? 0.25 : 0.0;
+    for (const item of localLights) item.light.intensity = item.nightIntensity * lightMul;
+
+    // 5. Vehicle headlamps, taillights & streetlamp bulbs (triggers subtle HDR bloom!)
+    const nm = getSharedNightMaterials();
+    if (nm.headlamp) nm.headlamp.emissiveIntensity = isNight ? 3.8 : isGolden ? 1.2 : 0.35;
+    if (nm.tail) nm.tail.emissiveIntensity = isNight ? 3.2 : isGolden ? 0.9 : 0.25;
+    if (nm.lampHead) nm.lampHead.emissiveIntensity = isNight ? 4.4 : isGolden ? 1.1 : 0.15;
+
+    // Hide black daytime birds at night so silhouettes don't look odd
+    for (const bird of birds) bird.bg.visible = !isNight;
+  }
+
   function update(dt, time) {
     for (let i = 0; i < animatedTrees.length; i++) {
       const tr = animatedTrees[i];
@@ -1308,6 +1490,7 @@ export function buildWorld(scene) {
       tr.mesh.position.x = tr.lx;
     }
     for (const bird of birds) {
+      if (!bird.bg.visible) continue;
       const a = time * 0.22 + bird.phase;
       bird.bg.position.x = bird.cx + Math.cos(a) * bird.r;
       bird.bg.position.z = bird.cz + Math.sin(a) * bird.r;
@@ -1318,5 +1501,5 @@ export function buildWorld(scene) {
     }
   }
 
-  return { colliders, update, worldGroup };
+  return { colliders, update, worldGroup, lampPositions, setLightingMode };
 }

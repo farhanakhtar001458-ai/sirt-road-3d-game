@@ -29,16 +29,28 @@ export const CHARACTER_CONFIG = {
 };
 
 function makeDropShadow() {
-  const shadowGeo = new THREE.CircleGeometry(0.46, 20);
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(0,0,0,0.42)');
+  g.addColorStop(0.45, 'rgba(0,0,0,0.16)');
+  g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  const shadowGeo = new THREE.PlaneGeometry(0.76, 0.76);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMat = new THREE.MeshBasicMaterial({
-    color: 0x000000,
+    map: tex,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.72,
     depthWrite: false,
   });
   const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
-  shadowDisc.position.y = 0.03;
+  shadowDisc.position.y = 0.015;
+  shadowDisc.renderOrder = 3;
   return { shadowDisc, shadowMat };
 }
 
@@ -348,6 +360,7 @@ function buildCustomWrapper(gltf, gender, sourceLabel) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
           if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.72;
         });
       }
     }

@@ -426,6 +426,242 @@ export function createFacadeTexture({
   return finalizeTex(c, 1, 1);
 }
 
+// Paired PBR maps (roughnessMap + bumpMap, linear NoColorSpace) so roads, pavers, walls & fences scatter light authentically
+export function createSurfacePBRMaps(type = 'concrete', seed = 901) {
+  const rng = makeRng(seed);
+  const rc = document.createElement('canvas');
+  rc.width = 256;
+  rc.height = 256;
+  const rctx = rc.getContext('2d');
+
+  const bc = document.createElement('canvas');
+  bc.width = 256;
+  bc.height = 256;
+  const bctx = bc.getContext('2d');
+
+  if (type === 'concrete') {
+    rctx.fillStyle = '#c8c8c8'; // matte dry slab base
+    rctx.fillRect(0, 0, 256, 256);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 256, 256);
+
+    // Subtle aggregate grit bump
+    for (let i = 0; i < 2400; i++) {
+      const v = 100 + Math.floor(rng() * 55);
+      bctx.fillStyle = `rgb(${v},${v},${v})`;
+      bctx.fillRect(rng() * 256, rng() * 256, 2, 2);
+    }
+    // Worn tire tracks & damp darker puddles (lower roughness = shinier reflection!)
+    for (const tx of [68, 188]) {
+      rctx.fillStyle = 'rgba(72,72,72,0.55)';
+      rctx.fillRect(tx - 24, 0, 48, 256);
+    }
+    for (let i = 0; i < 18; i++) {
+      const gx = rng() * 256;
+      const gy = rng() * 256;
+      const gr = 18 + rng() * 44;
+      const g = rctx.createRadialGradient(gx, gy, 2, gx, gy, gr);
+      const roughVal = Math.floor(28 + rng() * 55); // glossy damp patch!
+      g.addColorStop(0, `rgba(${roughVal},${roughVal},${roughVal},0.85)`);
+      g.addColorStop(1, 'rgba(200,200,200,0)');
+      rctx.fillStyle = g;
+      rctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+    }
+    // Slab joint seams
+    bctx.fillStyle = '#242424';
+    bctx.fillRect(0, 126, 256, 4);
+    bctx.fillRect(126, 0, 4, 256);
+    rctx.fillStyle = '#505050';
+    rctx.fillRect(0, 126, 256, 4);
+    rctx.fillRect(126, 0, 4, 256);
+  } else if (type === 'asphalt') {
+    rctx.fillStyle = '#a6a6a6';
+    rctx.fillRect(0, 0, 256, 256);
+    bctx.fillStyle = '#707070';
+    bctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4200; i++) {
+      const v = 50 + Math.floor(rng() * 140);
+      bctx.fillStyle = `rgb(${v},${v},${v})`;
+      bctx.fillRect(rng() * 256, rng() * 256, 2, 2);
+      const rv = 115 + Math.floor(rng() * 110);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(rng() * 256, rng() * 256, 3, 3);
+    }
+    // Polished wheel ruts catch dazzling streetlamp & headlight specular streaks at night!
+    for (const tx of [60, 196]) {
+      const g = rctx.createLinearGradient(tx - 32, 0, tx + 32, 0);
+      g.addColorStop(0, 'rgba(140,140,140,0)');
+      g.addColorStop(0.5, 'rgba(34,34,34,0.85)');
+      g.addColorStop(1, 'rgba(140,140,140,0)');
+      rctx.fillStyle = g;
+      rctx.fillRect(tx - 32, 0, 64, 256);
+    }
+  } else if (type === 'paver') {
+    rctx.fillStyle = '#9c9c9c';
+    rctx.fillRect(0, 0, 256, 256);
+    bctx.fillStyle = '#a8a8a8';
+    bctx.fillRect(0, 0, 256, 256);
+    bctx.strokeStyle = '#303030';
+    bctx.lineWidth = 3;
+    rctx.strokeStyle = '#383838';
+    rctx.lineWidth = 3;
+    for (let y = 0; y < 256; y += 32) {
+      const off = (y / 32) % 2 === 0 ? 0 : 16;
+      for (let x = -16; x < 256; x += 32) {
+        bctx.strokeRect(x + off, y, 32, 32);
+        rctx.strokeRect(x + off, y, 32, 32);
+      }
+    }
+  } else {
+    // Stucco / weathered plaster wall
+    rctx.fillStyle = '#dedede';
+    rctx.fillRect(0, 0, 256, 256);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1200; i++) {
+      const v = 96 + Math.floor(rng() * 68);
+      bctx.fillStyle = `rgb(${v},${v},${v})`;
+      bctx.fillRect(rng() * 256, rng() * 256, 4 + rng() * 8, 4 + rng() * 8);
+    }
+    // Rain drip streaks slightly smoother (damp sheen under streetlamps)
+    for (let i = 0; i < 16; i++) {
+      const sx = rng() * 256;
+      rctx.fillStyle = 'rgba(130,130,130,0.45)';
+      rctx.fillRect(sx, 0, 4 + rng() * 10, 60 + rng() * 190);
+    }
+  }
+
+  return {
+    roughnessMap: finalizeTex(rc, 1, 1, false),
+    bumpMap: finalizeTex(bc, 1, 1, false),
+  };
+}
+
+// Paired albedo + night emissiveMap (randomly lit warm/cool rooms!) + glass roughnessMap
+export function createFacadePBR({
+  wall = '#e5dcc9',
+  trim = '#5e6b73',
+  windowColor = '#28455c',
+  floors = 3,
+  cols = 4,
+  balcony = false,
+  ac = false,
+  seed = 701,
+}) {
+  const rng = makeRng(seed);
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  const ec = document.createElement('canvas');
+  ec.width = 512;
+  ec.height = 512;
+  const ectx = ec.getContext('2d');
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, 512, 512);
+
+  const rc = document.createElement('canvas');
+  rc.width = 512;
+  rc.height = 512;
+  const rctx = rc.getContext('2d');
+  rctx.fillStyle = '#e0e0e0'; // matte plaster wall
+  rctx.fillRect(0, 0, 512, 512);
+
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 400; i++) {
+    ctx.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.03)';
+    ctx.fillRect(rng() * 512, rng() * 512, 14 + rng() * 40, 10 + rng() * 24);
+  }
+
+  const floorH = 512 / floors;
+  const cellW = 512 / cols;
+  const litPalettes = ['#ffd58a', '#ffbe6e', '#ffe4b5', '#c7e9ff', '#ffd099'];
+
+  for (let f = 0; f < floors; f++) {
+    const fy = f * floorH;
+    ctx.fillStyle = trim;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(0, fy + floorH - 12, 512, 12);
+    ctx.globalAlpha = 1;
+
+    for (let col = 0; col < cols; col++) {
+      const wx = col * cellW + cellW * 0.2;
+      const wy = fy + floorH * 0.24;
+      const ww = cellW * 0.6;
+      const wh = floorH * 0.46;
+
+      ctx.fillStyle = trim;
+      ctx.fillRect(wx - 8, wy - 9, ww + 16, 10);
+
+      ctx.fillStyle = windowColor;
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.fillStyle = 'rgba(210, 232, 248, 0.22)';
+      ctx.fillRect(wx + 4, wy + 4, ww * 0.35, wh - 8);
+      ctx.strokeStyle = '#d4d8dc';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(wx, wy, ww, wh);
+      ctx.beginPath();
+      ctx.moveTo(wx + ww / 2, wy);
+      ctx.lineTo(wx + ww / 2, wy + wh);
+      ctx.stroke();
+
+      // Glossy glass in roughnessMap (dark = low roughness = crisp sky/lamp reflection!)
+      rctx.fillStyle = '#222222';
+      rctx.fillRect(wx, wy, ww, wh);
+
+      // ~52% of rooms lit at night with warm tungsten / occasional cool LED tube-light!
+      if (rng() < 0.54) {
+        const lc = litPalettes[Math.floor(rng() * litPalettes.length)];
+        const grd = ectx.createLinearGradient(wx, wy, wx, wy + wh);
+        grd.addColorStop(0, lc);
+        grd.addColorStop(1, rng() < 0.5 ? '#c47b35' : '#9eb8cf');
+        ectx.fillStyle = grd;
+        ectx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+        // Dark window mullion silhouette over lit glass
+        ectx.fillStyle = '#000000';
+        ectx.fillRect(wx + ww / 2 - 2, wy, 4, wh);
+      }
+
+      if (balcony && f < floors - 1 && col % 2 === 0) {
+        ctx.fillStyle = 'rgba(30, 34, 38, 0.42)';
+        ctx.fillRect(wx - 6, wy + wh * 0.55, ww + 12, wh * 0.65);
+        ctx.strokeStyle = '#25292e';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(wx - 6, wy + wh * 0.55, ww + 12, wh * 0.65);
+        for (let r = 8; r < ww + 10; r += 12) {
+          ctx.beginPath();
+          ctx.moveTo(wx - 6 + r, wy + wh * 0.55);
+          ctx.lineTo(wx - 6 + r, wy + wh * 1.2);
+          ctx.stroke();
+        }
+      }
+
+      if (ac && rng() < 0.45) {
+        const ax = wx + ww + 4;
+        const ay = wy + wh - 20;
+        if (ax + 24 < (col + 1) * cellW) {
+          ctx.fillStyle = '#e6e8ea';
+          ctx.fillRect(ax, ay, 22, 16);
+          ctx.fillStyle = '#333';
+          ctx.beginPath();
+          ctx.arc(ax + 9, ay + 8, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  return {
+    map: finalizeTex(c, 1, 1, true),
+    emissiveMap: finalizeTex(ec, 1, 1, true),
+    roughnessMap: finalizeTex(rc, 1, 1, false),
+  };
+}
+
+
 export function createShutterTexture() {
   const c = document.createElement('canvas');
   c.width = 256;
