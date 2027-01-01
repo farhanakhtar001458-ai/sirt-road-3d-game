@@ -22,6 +22,11 @@
 - **Facing Backward?** Start screen पर `Flip 180°` बटन दिया है जिससे कोई भी उल्टा export किया हुआ मॉडल तुरंत सीधा हो जाएगा।
 - **Instant Local Test:** GitHub पर push किए बिना भी start screen के `Upload .glb/.gltf` बटन से आप तुरंत अपने कंप्यूटर/फ़ोन से मॉडल प्रीव्यू कर सकते हैं।
 
-## Recommended Format
+## Included Rigged & Animated Characters
+- **`character/boy/boy.glb`** (~2.8 MB, 40K tris) — *The Cutest School Boy Ever!* by [Areebacat123](https://sketchfab.com/Areebacat123) (CC-BY-4.0), rigged with **male CC0 [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) clips**: `Idle` (`idle-a`), `Walk` (`walk`), `Run` (`sprint`), `Jump` (`jump-2`).
+- **`character/girl/girl.glb`** (~3.0 MB, 40K tris) — *Anime School Girl* by [suddel13](https://sketchfab.com/suddel13) (CC-BY-4.0), rigged with **female CC0 [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) clips**: `Idle` (`idle-subtle`), `Walk` (`walk-female`), `Run` (`run-female`), `Jump` (`jump-air`).
+
+## Recommended Format (if replacing models)
 - **Best:** Single binary `.glb` file (textures embedded inside, `< 15 MB` for fast browser loading).
 - `.fbx` / `.obj` मॉडल हो तो उसे Blender या Mixamo से `.glb` में export करके डालें।
+

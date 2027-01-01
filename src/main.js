@@ -338,13 +338,13 @@ document.getElementById('btn-open-select')?.addEventListener('click', () => {
   player.root.visible = true;
 });
 
-// Silently probe GitHub repo character/boy/ & character/girl/ folders for custom .glb/.gltf models
-(async () => {
-  for (const gender of ['boy', 'girl']) {
+// Silently probe GitHub repo character/boy/ & character/girl/ folders in parallel for custom .glb/.gltf models
+Promise.all(
+  ['boy', 'girl'].map(async (gender) => {
     const loaded = await tryLoadRepoCharacter(gender);
     if (loaded) replaceCharacterSlot(gender, loaded);
-  }
-})();
+  })
+);
 
 updateCardUI('boy');
 updateCardUI('girl');

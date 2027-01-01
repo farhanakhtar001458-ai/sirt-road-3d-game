@@ -4,14 +4,19 @@ Interactive **Three.js 3D open-world map and playable game** recreating **SIRT R
 
 ---
 
-## Boy & Girl Custom 3D Characters (`character/`)
+## Boy & Girl Custom 3D Characters & Animations (`character/`)
 
-Game start hone se pehle **Boy (लड़का)** aur **Girl (लड़की)** choose karne ki screen aati hai:
-- Upload your **Boy** 3D model to: **`character/boy/boy.glb`**
-- Upload your **Girl** 3D model to: **`character/girl/girl.glb`**
+Game start hone se pehle **Boy (लड़का)** aur **Girl (लड़की)** choose karne ki screen aati hai — dono characters optimized `.glb` format me rigged aur **alag-alag CC0 walking/running animations** ke saath already included hain:
 
-Game automatically loads `.glb` / `.gltf` models from `character/boy/` and `character/girl/`, normalizes height (`1.72m` Boy / `1.64m` Girl), grounds feet at `y = 0`, enables shadows, and auto-binds `Idle` / `Walk` / `Run` / `Jump` animations if embedded!
-If no custom `.glb` is uploaded yet, clean built-in articulated Boy & Girl student characters are used as fallback. You can also test any local `.glb/.gltf` right inside the browser via **Upload .glb/.gltf** on the start screen.
+- **Boy (`character/boy/boy.glb`, ~2.8 MB, 40K tris):**
+  - Model: *The Cutest School Boy Ever!* by [Areebacat123](https://sketchfab.com/Areebacat123) (Sketchfab, CC-BY-4.0), web-optimized & rigged
+  - Separate Animations (CC0 1.0, [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app)): `Idle` (`idle-a`), `Walk` (`walk`), `Run` (`sprint`), `Jump` (`jump-2`)
+- **Girl (`character/girl/girl.glb`, ~3.0 MB, 40K tris):**
+  - Model: *Anime School Girl* by [suddel13](https://sketchfab.com/suddel13) (Sketchfab, CC-BY-4.0), web-optimized & rigged
+  - Separate Animations (CC0 1.0, [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app)): `Idle` (`idle-subtle`), `Walk` (`walk-female`), `Run` (`run-female`), `Jump` (`jump-air`)
+
+Game automatically loads both `.glb` models in parallel from `character/boy/` and `character/girl/`, normalizes height (`1.72m` Boy / `1.64m` Girl), grounds feet at `y = 0`, enables shadows, and crossfades `Idle` / `Walk` / `Run` / `Jump` animations smoothly.
+Aap apna koi bhi local `.glb/.gltf` bhi **Upload .glb/.gltf** button se start screen par preview kar sakte hain.
 
 Full instructions: [`character/README.md`](./character/README.md)
 
@@ -22,9 +27,9 @@ Full instructions: [`character/README.md`](./character/README.md)
 ```text
 sirt-road-3d-game/
 ├── character/
-│   ├── boy/README.md      # Drop boy.glb here
-│   ├── girl/README.md     # Drop girl.glb here
-│   └── README.md          # Complete custom model guide
+│   ├── boy/boy.glb        # Rigged & animated Boy model (Idle/Walk/Run/Jump)
+│   ├── girl/girl.glb      # Rigged & animated Girl model (Idle/Walk/Run/Jump)
+│   └── README.md          # Custom model & animation guide
 ├── src/
 │   ├── layout.js          # GPS-to-3D coordinate system, road splines, landmarks & fixed OBB collisions
 │   ├── textures.js        # Procedural road/wall/facade textures & bilingual Hindi-English signboards

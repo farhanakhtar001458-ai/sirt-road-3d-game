@@ -343,6 +343,7 @@ function buildCustomWrapper(gltf, gender, sourceLabel) {
     if (obj.isMesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
+      if (obj.isSkinnedMesh) obj.frustumCulled = false;
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
@@ -373,7 +374,7 @@ function buildCustomWrapper(gltf, gender, sourceLabel) {
   holder.add(model);
   root.add(holder);
 
-  // Set up AnimationMixer with fuzzy clip matching (Mixamo, Blender, Ready Player Me, Tripo, Meshy)
+  // Set up AnimationMixer with fuzzy clip matching (Mixamo, Mesh2Motion, Blender, Ready Player Me, Tripo, Meshy)
   const clips = gltf.animations || [];
   let mixer = null;
   const actions = {};
@@ -392,12 +393,16 @@ function buildCustomWrapper(gltf, gender, sourceLabel) {
     if (idleClip) actions.idle = mixer.clipAction(idleClip);
     if (walkClip) actions.walk = mixer.clipAction(walkClip);
     if (runClip) actions.run = mixer.clipAction(runClip);
-    if (jumpClip) actions.jump = mixer.clipAction(jumpClip);
+    if (jumpClip) {
+      actions.jump = mixer.clipAction(jumpClip);
+      actions.jump.setLoop(THREE.LoopRepeat, Infinity);
+    }
 
     if (actions.idle) {
       actions.idle.play();
       activeKey = 'idle';
     }
+    sourceLabel = `${sourceLabel} · ${clips.length} anims`;
   }
 
   let bobPhase = 0;
@@ -411,7 +416,7 @@ function buildCustomWrapper(gltf, gender, sourceLabel) {
     const prev = activeKey ? actions[activeKey] : null;
     const next = actions[nextKey];
     next.reset().setEffectiveTimeScale(speedScale).setEffectiveWeight(1).play();
-    if (prev) prev.crossFadeTo(next, 0.22, false);
+    if (prev) prev.crossFadeTo(next, 0.18, false);
     activeKey = nextKey;
     return true;
   }
@@ -426,10 +431,10 @@ function buildCustomWrapper(gltf, gender, sourceLabel) {
       mixer.update(dt);
       if (!isGrounded && actions.jump) {
         switchAction('jump', 1.0);
-      } else if (speed > 6.8 && actions.run) {
-        switchAction('run', Math.min(1.5, speed / 9.5));
+      } else if (speed > 6.6 && actions.run) {
+        switchAction('run', Math.min(1.35, Math.max(0.9, speed / 9.2)));
       } else if (speed > 0.35 && (actions.walk || actions.run)) {
-        if (actions.walk) switchAction('walk', Math.min(1.4, speed / 4.8));
+        if (actions.walk) switchAction('walk', Math.min(1.4, Math.max(0.75, speed / 4.8)));
         else switchAction('run', 0.65);
       } else if (actions.idle) {
         switchAction('idle', 1.0);
